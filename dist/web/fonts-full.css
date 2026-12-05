@@ -1,0 +1,16 @@
+/* Single-face delivery for mixed Latin text and stacked combining marks. Keep the WOFF2 files beside this stylesheet. */
+@font-face {
+  font-family: 'Gatilab Sans';
+  src: url('./GatilabSans-Variable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Gatilab Sans';
+  src: url('./GatilabSans-Italic-Variable.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 300 900;
+  font-display: swap;
+}

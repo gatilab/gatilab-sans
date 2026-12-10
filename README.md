@@ -1,8 +1,8 @@
 # Gatilab Sans
 
-Gatilab Sans is a variable sans-serif family with separate upright and italic faces. The weight axis runs continuously from 300 (Light) to 900 (Black), with Regular at 400. Version 0.304 makes the single-storey g the default in both styles and adds independently selectable letterforms. Both faces cover 749 Unicode characters.
+Gatilab Sans is a variable sans-serif family with separate upright and italic faces. The weight axis runs continuously from 300 (Light) to 900 (Black), with Regular at 400. Both faces cover 843 Unicode characters, including Vietnamese, Romanian comma-below letters, arrows, check marks and common math symbols. Version 0.312 opens the letter spacing at text weights (Light to Medium) for easier reading at body sizes, while Bold to Black keep a tight headline fit. From Bold to Black the letters widen steadily as they thicken, joins keep pace with the stems, the a and e stay open at ExtraBold, and narrow letters such as i, l and f keep the same color as the rest of the text. The tailed lowercase l is the default in both styles.
 
-[Download the desktop fonts and webfonts](dist/Gatilab-Sans-0.304.zip) · [See the letterform comparison](demo/Optional-letterforms-0.304.png)
+[Download the desktop fonts and webfonts](dist/Gatilab-Sans-0.313.zip) · [Open the type tester](demo/specimen.html)
 
 ## Use the fonts
 
@@ -27,7 +27,7 @@ em {
 }
 ```
 
-ExtraBold starts with up to 0.006em of additional negative kerning, reaching 0.013em at 850 and 0.020em at Black. The font reduces the adjustment for close pairs. Single glyph advances, word spaces and tabular figures keep their metrics. Use normal CSS letter spacing to let the font set heavy headings. Applications must support standard OpenType kerning.
+ExtraBold starts with up to 0.006em of additional negative kerning, reaching 0.009em at 850 and 0.010em at Black. The font reduces the adjustment for close pairs. Letters and figures widen from Bold to Black; word spaces keep their metrics and tabular figures stay equal width. Use normal CSS letter spacing to let the font set heavy headings. Applications must support standard OpenType kerning.
 
 The default stylesheet requests the Latin subset first and loads the extended subset for additional characters. For mixed-script Latin transliteration and text with stacked combining marks, load `fonts-full.css` to preserve shaping within one font run. Both stylesheets support the full weight axis.
 
@@ -37,20 +37,27 @@ Select these features in an OpenType-aware desktop application or enable them wi
 
 | Feature | Upright | Italic |
 | --- | --- | --- |
-| `cv11` | Single-storey a | Double-storey a |
-| `cv05` | Tailed lowercase l | Alternate tailed lowercase l |
+| `cv11` | Single-storey a | (single-storey by default) |
+| `ss05` | (double-storey by default) | Double-storey a |
+| `cv05` | Plain lowercase l | Plain lowercase l |
 | `cv13` | Compact t | Compact t |
 | `ss03` | Double-storey g | Double-storey g |
 | `cv08` | Barred capital I | Barred capital I |
 | `zero` | Slashed zero | Slashed zero |
+| `ss07` | Square dots in i, j, ị and selected punctuation | Square dots in i, j, ị and selected punctuation |
+| `ss04` | Grotesk: plain l, compact t and square dots | Grotesk: plain l, compact t, square dots and double-storey a |
+| `case` | Case-sensitive punctuation for all-caps text | Case-sensitive punctuation for all-caps text |
+| `frac`, `sups`, `subs` | Fractions, superscripts and subscripts | Fractions, superscripts and subscripts |
 
 Each feature is opt-in. They can be combined, for example:
 
 ```css
-.reference {
-  font-feature-settings: "ss03" 1, "cv05" 1, "zero" 1;
+.grotesk {
+  font-feature-settings: "ss04" 1;
 }
 ```
+
+The Grotesk set uses the square-dot forms from the bundled Inter sources and Gatilab Sans's existing letterform options. To use square dots on their own, enable `ss07`. The type tester runs from a local checkout and lets you edit an article or compare the default and Grotesk cuts side by side. [Open the type tester](demo/specimen.html)
 
 ## Editable sources
 

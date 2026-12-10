@@ -5,17 +5,24 @@ from fontTools.otlLib.builder import buildLookup, buildSingleSubstSubtable
 from fontTools.ttLib.tables import otTables as ot
 
 NATIVE_VARIANTS = ("cv05", "cv08", "cv11", "cv13")
+SQUARE_DOT_GLYPHS = {
+    "i", "j", "uni1ECB", "period", "colon", "semicolon", "exclam", "question",
+    "ellipsis", "periodcentered",
+}
 
 
-def duplicate_family(font, root, suffix):
-    """Copy the base and its accent composites while they still reference each other."""
+def duplicate_family(font, root, suffix, wider=()):
+    """Copy the base and its accent composites while they still reference each other.
+
+    Composites with their own advance are copied only when listed in `wider`.
+    """
     glyf, hmtx = font["glyf"], font["hmtx"]
     order = list(font.getGlyphOrder())
     mapping = {root: root + suffix}
     pending = [n for n in order if "." not in n and n != root and glyf[n].isComposite()]
     while pending:
         found = [n for n in pending if glyf[n].components[0].glyphName in mapping
-                 and hmtx[n][0] == hmtx[glyf[n].components[0].glyphName][0]]
+                 and (hmtx[n][0] == hmtx[glyf[n].components[0].glyphName][0] or n in wider)]
         if not found:
             break
         for n in found:
@@ -34,31 +41,12 @@ def duplicate_family(font, root, suffix):
     return mapping
 
 
-def install_substitution(font, tag, label, mapping, char):
+def install_feature(font, tag, params, indices):
     table = font["GSUB"].table
     records = table.FeatureList.FeatureRecord
-    lookup = buildLookup([buildSingleSubstSubtable(mapping)])
-    idx = len(table.LookupList.Lookup)
-    table.LookupList.Lookup.append(lookup)
-    table.LookupList.LookupCount = idx + 1
-    # All masters must use identical feature-name IDs even when the donor
-    # instancer kept a different selection of named instances.
-    name_id = {"ss03": 400, "cv11": 401}[tag]
-    prior = font["name"].getDebugName(name_id)
-    if prior and prior != label:
-        raise ValueError(f"Feature name ID {name_id} is in use")
-    font["name"].setName(label, name_id, 3, 1, 0x409)
-    if tag.startswith("ss"):
-        params = ot.FeatureParamsStylisticSet()
-        params.Version, params.UINameID = 0, name_id
-    else:
-        params = ot.FeatureParamsCharacterVariants()
-        params.Format, params.FeatUILabelNameID = 0, name_id
-        params.FeatUITooltipTextNameID = params.SampleTextNameID = 0
-        params.NumNamedParameters = params.FirstParamUILabelNameID = 0
-        params.Character, params.CharCount = [ord(char)], 1
     feature = ot.Feature()
-    feature.FeatureParams, feature.LookupListIndex, feature.LookupCount = params, [idx], 1
+    feature.FeatureParams = params
+    feature.LookupListIndex, feature.LookupCount = indices, len(indices)
     # Replace the donor feature if present. The subsetter removes its unused lookup.
     existing = [i for i, record in enumerate(records) if record.FeatureTag == tag]
     if existing:
@@ -85,14 +73,83 @@ def install_substitution(font, tag, label, mapping, char):
                 language.ReqFeatureIndex += 1
 
 
+def install_substitution(font, tag, label, mapping, char):
+    lookups = font["GSUB"].table.LookupList
+    idx = len(lookups.Lookup)
+    lookups.Lookup.append(buildLookup([buildSingleSubstSubtable(mapping)]))
+    lookups.LookupCount = idx + 1
+    # Masters may retain different donor instances. Keep feature-name IDs fixed.
+    name_id = {"ss03": 400, "ss05": 401, "cv05": 402}[tag]
+    prior = font["name"].getDebugName(name_id)
+    if prior and prior != label:
+        raise ValueError(f"Feature name ID {name_id} is in use")
+    font["name"].setName(label, name_id, 3, 1, 0x409)
+    if tag.startswith("ss"):
+        params = ot.FeatureParamsStylisticSet()
+        params.Version, params.UINameID = 0, name_id
+    else:
+        params = ot.FeatureParamsCharacterVariants()
+        params.Format, params.FeatUILabelNameID = 0, name_id
+        params.FeatUITooltipTextNameID = params.SampleTextNameID = 0
+        params.NumNamedParameters = params.FirstParamUILabelNameID = 0
+        params.Character, params.CharCount = [ord(char)], 1
+    install_feature(font, tag, params, [idx])
+
+
+def keep_square_dots(font):
+    # The upstream set also changes comma accents. Keep that lookup focused
+    # on dots so the existing letterform features still compose with it.
+    gsub = font["GSUB"].table
+    feature = next(r.Feature for r in gsub.FeatureList.FeatureRecord if r.FeatureTag == "ss07")
+    for idx in feature.LookupListIndex:
+        for sub in gsub.LookupList.Lookup[idx].SubTable:
+            sub.mapping = {base: alt for base, alt in sub.mapping.items() if base in SQUARE_DOT_GLYPHS}
+
+
+def install_grotesk(font, italic):
+    # Grotesk: plain l, compact t, square dots and (in italic) the double-storey a.
+    tags = {"cv05", "cv13", "ss07"}
+    if italic:
+        tags.add("ss05")
+    features = {record.FeatureTag: record.Feature for record in font["GSUB"].table.FeatureList.FeatureRecord}
+    indices = sorted({idx for tag in tags for idx in features[tag].LookupListIndex})
+    names = font["name"]
+    names.setName("Square Dots", features["ss07"].FeatureParams.UINameID, 3, 1, 0x409)
+    params = ot.FeatureParamsStylisticSet()
+    params.Version, params.UINameID = 0, names.addName("Grotesk", platforms=((3, 1, 0x409),))
+    install_feature(font, "ss04", params, indices)
+
+
 def prepare(font, italic):
+    keep_square_dots(font)
     mapping = duplicate_family(font, "g", ".ss03")
     install_substitution(font, "ss03", "Double-storey g", mapping, "g")
     if italic:
         alternate_a = duplicate_family(font, "a", ".cv11")
-        install_substitution(font, "cv11", "Double-storey italic a", alternate_a, "a")
+        install_substitution(font, "ss05", "Double-storey a", alternate_a, "a")
         mapping.update(alternate_a)
+        # Keep Inter's plain italic l before the tailed drawing replaces it.
+        plain_l = duplicate_family(font, "l", ".cv05", wider=("lcaron",))
+        install_substitution(font, "cv05", "Plain lowercase l", plain_l, "l")
+        mapping.update(plain_l)
     return mapping
+
+
+def tailed_l_default(font):
+    """Make the tailed l the upright default, as in the italic. cv05 gives the plain l."""
+    gsub = font["GSUB"].table
+    record = next(r for r in gsub.FeatureList.FeatureRecord if r.FeatureTag == "cv05")
+    swap = {}
+    for idx in record.Feature.LookupListIndex:
+        for sub in gsub.LookupList.Lookup[idx].SubTable:
+            sub = getattr(sub, "ExtSubTable", sub)
+            swap.update(sub.mapping)
+            sub.mapping = {alt: base for base, alt in sub.mapping.items()}
+    for table in font["cmap"].tables:
+        for cp, name in list(table.cmap.items()):
+            if name in swap:
+                table.cmap[cp] = swap[name]
+    font["name"].setName("Plain lowercase l", record.Feature.FeatureParams.FeatUILabelNameID, 3, 1, 0x409)
 
 
 def copy_layout(font, mapping):
@@ -140,7 +197,7 @@ def variant_tags(font):
     tags = {}
     table = font["GSUB"].table
     for record in table.FeatureList.FeatureRecord:
-        if record.FeatureTag not in (*NATIVE_VARIANTS, "ss03", "zero"):
+        if record.FeatureTag not in (*NATIVE_VARIANTS, "ss03", "ss05", "ss07", "zero"):
             continue
         for i in record.Feature.LookupListIndex:
             for lookup in table.LookupList.Lookup[i].SubTable:

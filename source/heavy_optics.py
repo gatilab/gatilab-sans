@@ -127,17 +127,9 @@ def italic_e(p):
     p[31:] = [((x + ox) / 2, (y + oy) / 2) for (x, y), (ox, oy) in zip(p[31:], oval)]
 
 
-def apply_heavy_optics(font, italic):
-    from heavy_joins import redraw
-    axis=font['fvar'].axes[0]
-    norm=lambda w:(w-axis.defaultValue)/(axis.maxValue-axis.defaultValue)
-    # One continuous segment joins the accepted 799 drawing to the Black
-    # endpoint. A separate full-strength master at 800 caused a visible switch.
-    region = {'wght': (norm(799), 1., 1.)}
-    slant=-tan(radians(font['post'].italicAngle))
-    unit=font['head'].unitsPerEm/1000
+def outline_descendants(font, roots):
+    """Find the accent composites that share a root's compatible points."""
     base=font['glyf']
-    roots = [*'abdeghmnpqru', 'g.ss03'] + (['a.cv11'] if italic else [])
     by_shape = {n: [] for n in roots}
     for root in by_shape:
         ref=base[root]
@@ -148,6 +140,21 @@ def apply_heavy_optics(font, italic):
             if glyph.endPtsOfContours[:ref.numberOfContours] != ref.endPtsOfContours: continue
             if list(glyph.coordinates[:size])==list(ref.coordinates):
                 by_shape[root].append(name)
+    return by_shape
+
+
+def apply_heavy_optics(font, italic):
+    from heavy_joins import geometric_a_crown, redraw
+    axis=font['fvar'].axes[0]
+    norm=lambda w:(w-axis.defaultValue)/(axis.maxValue-axis.defaultValue)
+    # One continuous segment joins the accepted 799 drawing to the Black
+    # endpoint. A separate full-strength master at 800 caused a visible switch.
+    region = {'wght': (norm(799), 1., 1.)}
+    slant=-tan(radians(font['post'].italicAngle))
+    unit=font['head'].unitsPerEm/1000
+    base=font['glyf']
+    roots = [*'abdeghmnpqru', 'g.ss03'] + (['a.cv11'] if italic else [])
+    by_shape = outline_descendants(font, roots)
     endpoint = instantiateVariableFont(font, {'wght': 900})
     for name, descendants in by_shape.items():
         original = endpoint['glyf'][name].coordinates
@@ -156,9 +163,22 @@ def apply_heavy_optics(font, italic):
             (italic_e if italic else geometric_e)(points)
         else:
             redraw(name, points, italic)
+        if name == 'a' and not italic:
+            geometric_a_crown(points)
         deltas = [(otRound((x+slant*y)*unit-a), otRound(y*unit-b))
                   for (x,y),(a,b) in zip(points,original)]
         for other in descendants:
             tail = len(base[other].coordinates) - len(points) + 4
             font['gvar'].variations[other].append(TupleVariation(region.copy(), deltas + [(0,0)]*tail))
+    if not italic:
+        # Fit the full crown at ExtraBold as well as Black, with a gradual
+        # approach from 750 and interpolation between the two geometric fits.
+        crown = instantiateVariableFont(font, {'wght': 800})['glyf']['a'].coordinates
+        geometric = list(crown)
+        geometric_a_crown(geometric)
+        deltas = [(otRound(x-a), otRound(y-b)) for (x, y), (a, b) in zip(geometric, crown)]
+        support = {'wght': (norm(750), norm(800), norm(900))}
+        for name in by_shape['a']:
+            tail = len(base[name].coordinates) - len(deltas) + 4
+            font['gvar'].variations[name].append(TupleVariation(support.copy(), deltas + [(0,0)]*tail))
     return by_shape

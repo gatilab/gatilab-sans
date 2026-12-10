@@ -15,7 +15,8 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 # The first small adjustment at ExtraBold keeps the spacing transition gentle.
 # The existing font's pair kerning stays active beneath this additional lookup.
-TIGHTENING = {800: .006, 850: .013, 900: .020}
+FIGURE_FORMS = {"sups", "subs", "sinf", "numr", "dnom", "ordn", "case", "frac"}
+TIGHTENING = {800: .006, 850: .009, 900: .010}
 LEVELS = 4
 
 
@@ -25,6 +26,9 @@ def latin_letters(font):
     alternates = variant_tags(font)
     families = defaultdict(list)
     for name in font.getGlyphOrder():
+        # Superior, inferior and fraction forms sit off the line; they are not text letters.
+        if name not in encoded and name.split(".")[-1] in FIGURE_FORMS:
+            continue
         char = encoded.get(name) or toUnicode(name)
         if len(char) != 1 or not char.isalpha() or 'LATIN' not in unicodedata.name(char, ''):
             continue
@@ -113,6 +117,8 @@ def limit_at_weight(font, families, levels, weight):
                         level = 0
                     else:
                         gap = offset + min(l - r for l, r in zip(left_by_row, by_row))
+                        if gap == float('inf'):
+                            continue  # no ink at a shared height, so they cannot touch
                         level = min(level, max(0, int((gap - guard) * LEVELS / target)))
                     if not level:
                         break

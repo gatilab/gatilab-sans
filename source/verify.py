@@ -11,6 +11,7 @@ import pathops
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
+from heavy_joins import geometric_a_crown
 from variable import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,7 +40,7 @@ def verify_kerning(font):
         hb.shape(shaper, buffer, features)
         return sum(p.x_advance for p in buffer.glyph_positions)
 
-    for weight, reduction in ((799, 0), (800, 12), (850, 27), (900, 41)):
+    for weight, reduction in ((799, 0), (800, 12), (850, 18), (900, 20)):
         assert advance("nn", weight) == 2 * advance("n", weight) - reduction
         assert advance("nn", weight, kern=False) == 2 * advance("n", weight)
         assert advance("n n", weight) == 2 * advance("n", weight) + advance(" ", weight)
@@ -54,10 +55,20 @@ def verify_alternates(font):
     font.save(binary)
     font.flavor = original_flavor
     shaper = hb.Font(hb.Face(binary.getvalue()))
-    probes = {"ss03": "gĝğġģ", "cv11": "aâäạ", "cv05": "lĺļľ",
-              "cv13": "tţť", "cv08": "IÏİ", "zero": "0"}
+    italic = font["head"].macStyle & 2
+    # Upright cv11 gives the single-storey a; italic ss05 gives the double-storey a.
+    probes = {"ss03": "gĝğġģ", "ss05" if italic else "cv11": "aâäạ", "cv05": "lĺļľ",
+              "cv13": "tţť", "cv08": "IÏİ", "zero": "0", "ss07": "ijị.:;!?…·"}
     cmap = font.getBestCmap()
     enabled = dict.fromkeys(probes, True)
+    grotesk = {"ss04": True}
+    components = {"ss07": True, "cv13": True, "cv05": True}
+    if italic:
+        components["ss05"] = True
+    sample = "".join(char for char in "Agjligt ạịţťĝ.:;!?…·" if ord(char) in cmap)
+    features = {record.FeatureTag: record.Feature for record in font["GSUB"].table.FeatureList.FeatureRecord}
+    for tag, label in (("ss04", "Grotesk"), ("ss07", "Square Dots")):
+        assert font["name"].getDebugName(features[tag].FeatureParams.UINameID) == label
 
     def gids(text, features):
         buf = hb.Buffer()
@@ -68,6 +79,10 @@ def verify_alternates(font):
 
     for weight in (300, 400, 700, 799, 800, 850, 900):
         shaper.set_variations({"wght": weight})
+        assert gids(sample, grotesk) == gids(sample, components)
+        assert gids(sample, grotesk) != gids(sample, {})
+        assert gids("g", grotesk) == gids("g", {})
+        assert gids(sample, grotesk | enabled) == gids(sample, enabled)
         for tag, letters in probes.items():
             for char in letters:
                 if ord(char) not in cmap:
@@ -105,7 +120,7 @@ def main():
         font = TTFont(path)
         axis, = font["fvar"].axes
         assert (axis.axisTag, axis.minValue, axis.defaultValue, axis.maxValue) == ("wght", 300, 400, 900)
-        assert len(font.getBestCmap()) == 749
+        assert len(font.getBestCmap()) == 843
         assert font["name"].getDebugName(1) == "Gatilab Sans"
         assert font["name"].getDebugName(5) == "Version " + VERSION
         verify_alternates(font)
@@ -114,14 +129,34 @@ def main():
                 verify_alternates(web)
         verify_transition(font)
         verify_kerning(font)
+        lowercase = [*"abdeghmnpqru"]
+        if font["head"].macStyle & 2:
+            lowercase.append("a.cv11")
+        previous_ink = {}
+        extrabold_ink = {}
         for weight in (799, 800, 825, 850, 875, 900):
             instance = instantiateVariableFont(font, {"wght": weight})
+            if weight >= 800 and not font["head"].macStyle & 2:
+                crown = instance["glyf"]["a"].coordinates
+                fit = list(crown)
+                geometric_a_crown(fit)
+                assert all(hypot(x-u, y-v) < 2 for (x, y), (u, v) in zip(crown, fit)), (path.name, weight)
             glyphs = instance.getGlyphSet()
-            for name in "abdeghmnpqru":
+            for name in (*lowercase, "H", "R"):
                 outline = pathops.Path()
                 glyphs[name].draw(outline.getPen())
-                contours = list(pathops.simplify(outline).contours)
-                assert len(contours) == instance["glyf"][name].numberOfContours, (path.name, weight, name)
+                ink = pathops.simplify(outline)
+                if name in lowercase:
+                    assert len(list(ink.contours)) == instance["glyf"][name].numberOfContours, (path.name, weight, name)
+                if weight == 800:
+                    extrabold_ink[name] = abs(ink.area)
+                if weight > 800:
+                    assert abs(ink.area) > previous_ink[name], (path.name, weight, name)
+                if weight == 900:
+                    # The italic e gives up ink to keep its eye open at Black.
+                    gain = 1.05 if font["head"].macStyle & 2 and name == "e" else 1.1
+                    assert abs(ink.area) >= gain * extrabold_ink[name], (path.name, name)
+                previous_ink[name] = abs(ink.area)
         print(f"{path.name}: verified")
     print("The rebuilt font files, web stylesheets and license match the release byte for byte.")
 

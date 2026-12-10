@@ -29,7 +29,7 @@ def inner_arch(p, right, crown, left, xright, xleft, spring, top):
         arc(p,i,j,(cx,spring),((xright-xleft)/2,top-spring),a,a+pi/2)
 
 
-def left_bowl(p):
+def left_bowl(p, counter_left=0, counter_top=0):
     stem=p[19][0]
     outer=(p[20][0]+p[21][0])/2
     cx=(p[4][0]+p[15][0])/2-4
@@ -43,9 +43,11 @@ def left_bowl(p):
     arc(p,9,15,(cx,cy),(rx,ry),-pi,-1.5*pi)
     arc(p,15,18,(cx,cy),((stem-cx)/cos(upper),ry),pi/2,upper)
     p[0]=(stem,p[0][1]);p[20]=(outer,p[20][1]);p[21]=(outer,p[21][1])
-    eye_cx=(p[22][0]+p[31][0])/2
-    eye_cy=(p[26][1]+p[35][1])/2
-    oval(p,22,(26,31,35,len(p)),eye_cx,eye_cy,(p[31][0]-p[22][0])/2+12,(p[35][1]-p[26][1])/2+4)
+    eye_cx=(p[22][0]-counter_left+p[31][0])/2
+    eye_cy=(p[26][1]+p[35][1]+counter_top)/2
+    eye_rx=(p[31][0]-p[22][0]+counter_left)/2+12
+    eye_ry=(p[35][1]+counter_top-p[26][1])/2+4
+    oval(p,22,(26,31,35,len(p)),eye_cx,eye_cy,eye_rx,eye_ry)
 
 
 def single_arch(p):
@@ -108,6 +110,25 @@ def cup(p):
     arc(p,18,22,(cx,sy),(cx-outer_left,ry),-pi/2,-pi)
 
 
+def geometric_a_crown(points):
+    """Fit the outer crown and inner hook to ellipses through their terminals."""
+    for left, top, right in ((0, 5, 9), (35, 32, 29)):
+        left_x, left_y = points[left]
+        right_x, spring = points[right]
+        height = points[top][1] - spring
+        angle = pi - asin((left_y - spring) / height)
+        # The left terminal and vertical right stem determine the ellipse width.
+        radius = (right_x - left_x) / (1 - cos(angle))
+        center = (right_x - radius, spring)
+        radii = (radius, height)
+        if left < right:
+            arc(points, left, top, center, radii, angle, pi / 2)
+            arc(points, top, right, center, radii, pi / 2, 0)
+        else:
+            arc(points, right, top, center, radii, 0, pi / 2)
+            arc(points, top, left, center, radii, pi / 2, angle)
+
+
 def double_a(p):
     top=p[5][1];cx=p[5][0]-3;right=p[9][0];sy=p[9][1]+8
     # Concentric crown and inner hook; a clean, nearly horizontal entry cut.
@@ -123,16 +144,19 @@ def double_a(p):
     p[27]=(p[27][0],p[28][1]-10);p[26]=(p[27][0]-64,p[27][1]-7)
     p[24]=(lx,ly+53);p[25]=(lx+63,p[27][1]-18)
     p[28]=(stem,p[28][1]);p[29]=(stem,sy)
-    arc(p,29,32,(cx,sy),(stem-cx,p[32][1]+19-sy),0,pi/2)
+    arc(p,29,32,(cx,sy),(stem-cx,p[32][1]+23-sy),0,pi/2)
     theta=pi-.55
     arc(p,32,35,(cx,sy),((p[35][0]-cx)/cos(theta),p[32][1]-sy),pi/2,theta)
     # Lower counter opens into the stem with one continuous incline.
-    left=p[40][0]-10;right=stem;cx=(left+right)/2;cy=p[40][1]+6
-    rx=(right-left)/2;ry=(p[36][1]-p[43][1])/2+8
+    left=p[40][0]-16;right=stem;cx=(left+right)/2;cy=p[40][1]+6
+    rx=(right-left)/2;ry=(p[36][1]-p[43][1])/2+14
     arc(p,37,40,(cx,cy),(rx,ry),pi/2,pi)
     arc(p,40,43,(cx,cy),(rx,ry),pi,1.5*pi)
     arc(p,43,48,(cx,cy),(rx,ry),1.5*pi,2*pi)
-    p[36]=(right,cy+ry+12)
+    # Give the inclined roof and its first curve a common tangent at their join.
+    roof_slope = 0.15
+    p[36] = (right, p[37][1] + roof_slope * (right - p[37][0]))
+    p[38] = (p[38][0], p[37][1] - roof_slope * (p[37][0] - p[38][0]))
 
 
 def double_g(p):
@@ -196,7 +220,8 @@ def single_g(p):
 
 def redraw(name, points, italic):
     if name in ('b','p'): geometric_b(points)
-    elif name in ('d','q') or (name=='a' and italic): left_bowl(points)
+    elif name in ('d','q'): left_bowl(points)
+    elif name=='a' and italic: left_bowl(points, counter_left=8, counter_top=6)
     elif name=='a': double_a(points)
     elif name in ('h','n'): single_arch(points)
     elif name=='m': double_arch(points,italic)

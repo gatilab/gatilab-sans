@@ -106,7 +106,43 @@ def update_positions(node, point, seen):
                 update_positions(value, point, seen)
 
 
-def make_master(italic, source=SOURCE, native_weight=474, adjust=None):
+def track(font, amount):
+    """Add `amount` units to both sidebearings of every spacing glyph."""
+    if not amount:
+        return
+    glyf, metrics = font["glyf"], font["hmtx"]
+    shifted = set()
+    for name in font.getGlyphOrder():
+        advance, bearing = metrics[name]
+        if not advance:
+            continue  # combining marks stay zero-width
+        glyph = glyf[name]
+        if glyph.numberOfContours > 0:
+            glyph.coordinates.translate((amount, 0))
+            glyph.recalcBounds(glyf)
+            bearing += amount
+        metrics[name] = advance + 2 * amount, bearing
+        shifted.add(name)
+    # Mark attachment points move with their base letters.
+    for lookup in font["GPOS"].table.LookupList.Lookup:
+        for sub in lookup.SubTable:
+            sub = getattr(sub, "ExtSubTable", sub)
+            if hasattr(sub, "BaseArray"):
+                for base, record in zip(sub.BaseCoverage.glyphs, sub.BaseArray.BaseRecord):
+                    if base in shifted:
+                        for anchor in record.BaseAnchor:
+                            if anchor:
+                                anchor.XCoordinate += amount
+            elif hasattr(sub, "LigatureArray"):
+                for base, attach in zip(sub.LigatureCoverage.glyphs, sub.LigatureArray.LigatureAttach):
+                    if base in shifted:
+                        for component in attach.ComponentRecord:
+                            for anchor in component.LigatureAnchor:
+                                if anchor:
+                                    anchor.XCoordinate += amount
+
+
+def make_master(italic, source=SOURCE, native_weight=474, adjust=None, tracking=0):
     style = "Italic" if italic else "Regular"
     input_file = "Inter-Italic[opsz,wght].ttf" if italic else "Inter[opsz,wght].ttf"
     font = instantiateVariableFont(TTFont(source / input_file), {"wght": native_weight, "opsz": 18})
@@ -130,6 +166,9 @@ def make_master(italic, source=SOURCE, native_weight=474, adjust=None):
     for name, (path, width, scale) in drawings(italic).items():
         # Inter's italic stems sit left of their upright position at the baseline.
         shift = -.040 * upem if italic else 0
+        if name == "o" and not italic:
+            # Centre the bowl: the drawing leaves 37 units left and 48 right.
+            shift += .0055 * upem
         if italic and name in ("g.ss03", "a.cv11"):
             # Keep the double-storey drawing's quadratic topology identical to
             # the upright source, including the landmarks used at Black.
@@ -150,15 +189,25 @@ def make_master(italic, source=SOURCE, native_weight=474, adjust=None):
         adjust(font, native_metrics)
 
     options = subset.Options()
-    options.layout_features = ["ccmp", "calt", "locl", "kern", "mark", "mkmk", "tnum", "zero", "ss03", *NATIVE_VARIANTS]
+    # Italic gets its double-storey a from ss05, so Inter's own italic cv11 is dropped.
+    # Inter's upright ss05 is circled figures, which Gatilab does not ship.
+    variants = [tag for tag in NATIVE_VARIANTS if not (italic and tag == "cv11")]
+    options.layout_features = ["ccmp", "calt", "locl", "kern", "mark", "mkmk", "tnum", "zero",
+                               "case", "frac", "numr", "dnom", "sups", "subs", "sinf", "ordn",
+                               "ss03", "ss07", *(["ss05"] if italic else []), *variants]
     options.hinting = False
     options.name_IDs = ["*"]
     options.glyph_names = True
     sub = subset.Subsetter(options=options)
     sub.populate(unicodes=[*range(0x20, 0x180), *range(0x300, 0x370), *range(0x1E00, 0x1F00),
-                           *range(0x2000, 0x2070),
-                           *range(0x20A0, 0x20D0), 0x2116, 0x2122, 0x2126, 0x2190, 0x2192,
-                           0x2212, 0x25CC])
+                           *range(0x2000, 0x20A0), *range(0x20A0, 0x20D0), *range(0x2150, 0x2160),
+                           0x2116, 0x2122, 0x2126, 0x2212, 0x25CC,
+                           # Vietnamese horn bases and Romanian comma-below letters
+                           0x1A0, 0x1A1, 0x1AF, 0x1B0, 0x218, 0x219, 0x21A, 0x21B,
+                           # Arrows, check marks, maths and the Greek letters used in formulas
+                           *range(0x2190, 0x219A), 0x21D0, 0x21D2, 0x21D4, 0x2713, 0x2717,
+                           0x2202, 0x2206, 0x220F, 0x2211, 0x221A, 0x221E, 0x222B,
+                           0x2248, 0x2260, 0x2264, 0x2265, 0x394, 0x3A9, 0x3BC, 0x3C0])
     sub.subset(font)
     copy_layout(font, alternate_map)
 
@@ -188,6 +237,8 @@ def make_master(italic, source=SOURCE, native_weight=474, adjust=None):
         metrics[name] = (otRound(upem * .229), metrics[name][1])
 
     update_positions(font["GPOS"].table, point, set())
+    # Text weights get extra sidebearing; heavy display weights keep the tight fit.
+    track(font, otRound(upem * tracking / 1000))
     for tag in ("STAT", "prep"):
         if tag in font:
             del font[tag]

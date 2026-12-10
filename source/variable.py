@@ -10,7 +10,7 @@ from itertools import combinations, product
 from collections import defaultdict
 import unicodedata
 from fontTools.agl import toUnicode
-from alternates import variant_tags
+from alternates import install_grotesk, tailed_l_default, variant_tags
 import math
 from bisect import bisect_right
 from copy import deepcopy
@@ -25,12 +25,17 @@ from fontTools.misc.roundTools import otRound
 from fontTools.otlLib.builder import buildLookup, buildPairPosGlyphs, buildStatTable
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
+from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.ttLib.tables.otBase import ValueRecord
 from fontTools.varLib import build as merge_masters
+from fontTools.varLib.builder import buildVarData, buildVarDevTable, buildVarRegion
+from fontTools.varLib.hvar import add_HVAR
+from fontTools.varLib.instancer import instantiateVariableFont
 
 from build import OUTPUT, SOURCE, make_master, propagate_widths
-from heavy_optics import apply_heavy_optics
-from heavy_kerning import apply_heavy_kerning
+from heavy_optics import apply_heavy_optics, outline_descendants
+from heavy_joins import geometric_a_crown
+from heavy_kerning import apply_heavy_kerning, latin_letters
 from webfonts import build_webfonts, stylesheet
 
 FAMILY = "Gatilab Sans"
@@ -39,8 +44,10 @@ STYLES = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold",
 # Each entry maps the public weight to the inherited Inter design and the
 # stroke expansion for Galley's original drawings (in a 1000-unit em).
 MASTERS = {300: (345, -14), 400: (474, 0), 700: (733, 26), 900: (900, 47)}
-VERSION = "0.304"
-RELEASE_EPOCH = 1796395234
+# Extra sidebearing per side (1000-em) so text weights read open and headings stay tight.
+TRACKING = {300: 6, 400: 6, 700: 3, 900: 0}
+VERSION = "0.313"
+RELEASE_EPOCH = 1796866498
 
 
 def zone_shift(y):
@@ -91,12 +98,14 @@ ITALIC = {
 }
 
 
-def grade_outline(glyph, amount, slant, scale, target_edges, name):
+def grade_outline(glyph, amount, slant, scale, target_edges, name, *, optical_edits=True, vertical=None):
     """Move corresponding quadratic points along their stroke normals in upright space."""
     glyph = deepcopy(glyph)
     contours = glyph.coordinates
     rx = amount * scale
-    ry = rx * (.58 if name in ("g", "g.ss03") else .76)
+    if vertical is None:
+        vertical = .58 if name in ("g", "g.ss03") else .76
+    ry = rx * vertical
     if name.startswith("quote"):
         rx *= .42
         ry *= .48
@@ -121,7 +130,7 @@ def grade_outline(glyph, amount, slant, scale, target_edges, name):
     left, right = target_edges
     xscale = (right - left) / (xmax - xmin)
     glyph.coordinates = GlyphCoordinates((otRound(left + (x - xmin) * xscale), otRound(y)) for x, y in result)
-    if amount > 0:
+    if amount > 0 and optical_edits:
         edits = (ITALIC if slant else ROMAN).get(name, HEAVY.get(name, {}))
         factor = scale * (amount / 47) ** 1.25
         for index, (dx, dy) in edits.items():
@@ -129,6 +138,180 @@ def grade_outline(glyph, amount, slant, scale, target_edges, name):
             glyph.coordinates[index] = (otRound(x + factor * (dx + slant * dy)), otRound(y + factor * dy))
     glyph.recalcBounds(None)
     return glyph
+
+
+# Black grows from ExtraBold in two layers. Width starts at Bold (700) and
+# reaches its full amount at Black, so letters widen steadily through the heavy
+# weights. Stroke weight is added from ExtraBold (800) to Black. Values are per
+# side, in 1000-em units.
+BLACK_STROKE = 6    # added to each stroke edge
+BLACK_SPREAD = 10   # extra outward width so counters keep their ExtraBold size
+BLACK_FIT = 1       # sidebearing tightening
+WIDEN_FROM = 700
+# Horizontal strokes (arches, bars, bowl tops) grow this much relative to stems,
+# so joins keep pace with the widened stems instead of thinning.
+BLACK_VERTICAL = {False: 1.35, True: 2.2}
+# Italic shoulders thin at the join, so arched letters get extra vertical growth.
+ITALIC_ARCHES = {"n", "h", "m", "r", "u"}
+ARCH_VERTICAL = 3.0
+# At ExtraBold the a and e counters pinch before the Black corrections reopen
+# them. This much stroke (per side, 1000-em) comes off them at 800 only.
+EXTRABOLD_OPENING = {"a": 5, "e": 5, "a.cv11": 5}
+EXTRABOLD_OPENING_ITALIC_E = 7
+# The italic e eye still narrows to a slit at Black; open it from 800 to 900.
+BLACK_OPENING_ITALIC_E = 6
+# Narrow letters gain the same stroke as wide ones, which makes them blotchy.
+NARROW = {"i", "j", "l", "f", "t", "dotlessi", "uni0237", "one"}
+
+
+def add_black_weight(font, italic):
+    """Build additional width and stroke weight above Bold on the finished outlines."""
+    cmap = font["cmap"].getBestCmap()
+    letters = {name for family in latin_letters(font) for name in family}
+    digits = {cmap[ord(char)] for char in string.digits}
+    selected = letters | digits | {name for name in font.getGlyphOrder()
+                                  if name.split(".")[0] in digits}
+    roots = {cmap[ord(char)] for char in string.ascii_letters + string.digits}
+    roots |= {name for name in selected if name.split(".")[0] in roots}
+    roots.update(("dotlessi", "uni0237"))
+    base = font["glyf"]
+    root_for = {}
+    for root, names in sorted(outline_descendants(font, sorted(roots)).items(),
+                              key=lambda pair: len(base[pair[0]].coordinates)):
+        root_for.update(dict.fromkeys(names, root))
+
+    # A thicker bowl can swallow a horn or overlap another contour, even
+    # when its unaccented root has room. Check each glyph through the ramp.
+    samples = [(weight, instantiateVariableFont(font, {"wght": weight})["glyf"])
+               for weight in (750, 800, 825, 850, 875, 900)]
+    black = samples[-1][1]
+    scale = font["head"].unitsPerEm / 1000
+    slant = -math.tan(math.radians(font["post"].italicAngle))
+    axis = font["fvar"].axes[0]
+
+    def region(weight):
+        # Round upward to the gvar grid so the named weight keeps its outline.
+        normalized = (weight - axis.defaultValue) / (axis.maxValue - axis.defaultValue)
+        return {"wght": (math.ceil(normalized * 16384) / 16384, 1., 1.)}
+
+    # a/e/g give up more ink to terminal and counter corrections; the italic e
+    # keeps its eye open with a lighter stroke.
+    amounts = {"a": 27, "a.cv11": 27, "e": 3 if italic else 31, "g": 40, "g.ss03": 42}
+    reference = black[cmap[ord("n")]]
+    reference_ink = reference.xMax - reference.xMin
+    layers = {}
+    for name in sorted(selected | root_for.keys()):
+        root = root_for.get(name, name)
+        if root not in layers:
+            original = black[root]
+            stem = root.split(".")[0]
+            amount = amounts.get(root, 12 if stem in NARROW else 18) * BLACK_STROKE / 18
+            if stem in ("a", "e", "g"):
+                vertical = None
+            elif italic and stem in ITALIC_ARCHES:
+                vertical = ARCH_VERTICAL
+            else:
+                vertical = BLACK_VERTICAL[italic]
+            # Every advance grows by the same amount so tabular figures stay
+            # tabular. The ink grows in proportion to the letter's width, so a
+            # single-stem letter puts the extra width into its sidebearings
+            # instead of into a heavier stem.
+            grow = scale * (BLACK_STROKE + BLACK_SPREAD)
+            fit = scale * BLACK_FIT
+            ink = original.xMax - original.xMin
+            ink_growth = 2 * grow * min(1, ink / reference_ink)
+            left = original.xMin - fit + (2 * grow - ink_growth) / 2
+            edges = left, left + ink + ink_growth
+            wide = grade_outline(original, 0, slant, scale, edges, root, optical_edits=False)
+            full = grade_outline(original, amount, slant, scale, edges, root,
+                                 optical_edits=False, vertical=vertical)
+            points = list(full.coordinates)
+            wide_points = list(wide.coordinates)
+            if root == "a" and not italic:
+                # Both layers keep the geometric crown, so it holds at every weight.
+                geometric_a_crown(points)
+                geometric_a_crown(wide_points)
+            widening = [(otRound(x - a), otRound(y - b))
+                        for (x, y), (a, b) in zip(wide_points, original.coordinates)]
+            stroke = [(otRound(x - a), otRound(y - b))
+                      for (x, y), (a, b) in zip(points, wide_points)]
+            layers[root] = widening, stroke, 2 * (grow - fit)
+        widening, stroke, advance = layers[root]
+        strength = limit_black_grade(name, widening, stroke, samples)
+        if not strength:
+            continue
+        # Width is never cut back, so tabular figures stay equal at every weight.
+        advance = otRound(advance)
+        # Accents and other components after the root follow the letter's centre.
+        marks = len(base[name].coordinates) - len(widening)
+        scaled = lambda deltas: [(otRound(x * strength), otRound(y * strength)) for x, y in deltas]
+        font["gvar"].variations[name].append(TupleVariation(
+            region(WIDEN_FROM),
+            widening + [(otRound(advance / 2), 0)] * marks + [(0, 0), (advance, 0), (0, 0), (0, 0)]))
+        font["gvar"].variations[name].append(TupleVariation(
+            region(800), scaled(stroke) + [(0, 0)] * (marks + 4)))
+    open_extrabold_counters(font, italic, root_for, scale, slant, axis)
+    add_HVAR(font)
+
+
+def open_extrabold_counters(font, italic, root_for, scale, slant, axis):
+    """Thin the a and e slightly at 800 only, fading out by 700 and 900."""
+    openings = dict(EXTRABOLD_OPENING)
+    if italic:
+        openings["e"] = EXTRABOLD_OPENING_ITALIC_E
+    extrabold = instantiateVariableFont(font, {"wght": 800})["glyf"]
+    norm = lambda w: (w - axis.defaultValue) / (axis.maxValue - axis.defaultValue)
+    tent = {"wght": (norm(700), norm(800), norm(900))}
+    base = font["glyf"]
+    for name, root in sorted(root_for.items()):
+        if root not in openings:
+            continue
+        original = extrabold[root]
+        thinner = list(grade_outline(original, -openings[root], slant, scale,
+                                     (original.xMin, original.xMax), root, optical_edits=False).coordinates)
+        if root == "a" and not italic:
+            geometric_a_crown(thinner)
+        deltas = [(otRound(x - a), otRound(y - b))
+                  for (x, y), (a, b) in zip(thinner, original.coordinates)]
+        tail = len(base[name].coordinates) - len(deltas) + 4
+        font["gvar"].variations[name].append(TupleVariation(dict(tent), deltas + [(0, 0)] * tail))
+    if italic:
+        black = instantiateVariableFont(font, {"wght": 900})["glyf"]
+        for name, root in sorted(root_for.items()):
+            if root != "e":
+                continue
+            original = black[root]
+            thinner = grade_outline(original, -BLACK_OPENING_ITALIC_E, slant, scale,
+                                    (original.xMin, original.xMax), root, optical_edits=False)
+            deltas = [(otRound(x - a), otRound(y - b))
+                      for (x, y), (a, b) in zip(thinner.coordinates, original.coordinates)]
+            tail = len(base[name].coordinates) - len(deltas) + 4
+            font["gvar"].variations[name].append(TupleVariation(
+                {"wght": (norm(800), 1., 1.)}, deltas + [(0, 0)] * tail))
+
+
+def limit_black_grade(name, widening, stroke, samples):
+    """Keep the existing outline topology at each sampled heavy weight."""
+    def contour_count(glyph):
+        path = pathops.Path()
+        glyph.draw(path.getPen(), None)
+        return sum(1 for _ in pathops.simplify(path).contours)
+
+    originals = [(weight, glyphs[name], contour_count(glyphs[name])) for weight, glyphs in samples]
+    for strength in (1, .75, .5, .25):
+        for weight, original, expected in originals:
+            wide = max(0, (weight - WIDEN_FROM) / (900 - WIDEN_FROM))
+            heavy = strength * max(0, (weight - 800) / 100)
+            candidate = deepcopy(original)
+            for i, ((wx, wy), (sx, sy)) in enumerate(zip(widening, stroke)):
+                x, y = candidate.coordinates[i]
+                candidate.coordinates[i] = (otRound(x + wide * wx + heavy * sx),
+                                            otRound(y + wide * wy + heavy * sy))
+            if contour_count(candidate) != expected:
+                break
+        else:
+            return strength
+    return 0
 
 
 class DrawnMasters:
@@ -163,9 +346,10 @@ class DrawnMasters:
 
 
 def shaped_pairs(shaper, order):
-    switches = {"a": "cv11", "l": "cv05", "t": "cv13", "g": "ss03", "I": "cv08", "0": "zero"}
+    switches = {"a": ("cv11", "ss05"), "l": ("cv05",), "t": ("cv13",), "g": ("ss03",),
+                "i": ("ss07",), "j": ("ss07",), "I": ("cv08",), "0": ("zero",)}
     for first, second in product(string.ascii_letters + string.digits, repeat=2):
-        applicable = sorted({switches[char] for char in (first, second) if char in switches})
+        applicable = sorted({tag for char in (first, second) for tag in switches.get(char, ())})
         for count in range(len(applicable) + 1):
             for enabled in combinations(applicable, count):
                 buf = hb.Buffer()
@@ -176,7 +360,7 @@ def shaped_pairs(shaper, order):
                     yield first, second, tuple(order[i.codepoint] for i in buf.glyph_infos), buf.glyph_positions
 
 
-def pair_clearances(font, italic):
+def pair_clearances(font, italic, *, reserve_gap=False):
     """Find actual ink intersections after shaping, including the redrawn f crossbar."""
     binary = BytesIO()
     font.save(binary)
@@ -201,7 +385,7 @@ def pair_clearances(font, italic):
                 return False
             placed = b.transform(translateX=x + shift, translateY=y)
             return abs(pathops.op(a, placed, pathops.PathOp.INTERSECTION).area) > .02
-        if not touching(-clearance if crossbar else 0):
+        if not touching(-clearance if crossbar or reserve_gap else 0):
             continue
         lo, hi = 0, font["head"].unitsPerEm // 3
         while lo < hi:
@@ -235,6 +419,10 @@ def add_pair_clearances(font, keys, corrections):
         value = ValueRecord()
         value.XAdvance = corrections.get(key, 0)
         pairs[key] = value, None
+    append_pair_lookup(font, pairs)
+
+
+def append_pair_lookup(font, pairs):
     table = font["GPOS"].table
     index = len(table.LookupList.Lookup)
     table.LookupList.Lookup.append(buildLookup(buildPairPosGlyphs(pairs, font.getReverseGlyphMap())))
@@ -243,6 +431,44 @@ def add_pair_clearances(font, keys, corrections):
         if record.FeatureTag == "kern":
             record.Feature.LookupListIndex.append(index)
             record.Feature.LookupCount = len(record.Feature.LookupListIndex)
+
+
+def add_black_clearances(font, italic):
+    """Restore clearance to pairs that touch as the Black strokes grow."""
+    weights = (825, 850, 875, 900)
+    corrections = [pair_clearances(instantiateVariableFont(font, {"wght": weight}), italic, reserve_gap=True)
+                   for weight in weights]
+    # Overhanging crossbars can come closest just before Black. Carry that
+    # clearance into the existing 875–900 ramp to keep spacing continuous.
+    near_black = pair_clearances(instantiateVariableFont(font, {"wght": 895}), italic, reserve_gap=True)
+    for key, clearance in near_black.items():
+        previous = corrections[-2].get(key, 0)
+        target = math.ceil((clearance - .2 * previous) / .8)
+        corrections[-1][key] = max(corrections[-1].get(key, 0), target)
+    keys = sorted(set().union(*corrections))
+    knots = (800, *weights)
+    store = font["GDEF"].table.VarStore
+    first_region = len(store.VarRegionList.Region)
+    locations = [(weight - 400) / 500 for weight in knots]
+    for i in range(1, len(locations)):
+        support = locations[i - 1], locations[i], locations[min(i + 1, len(locations) - 1)]
+        store.VarRegionList.Region.append(buildVarRegion({"wght": support}, ["wght"]))
+    store.VarRegionList.RegionCount = len(store.VarRegionList.Region)
+    variations = {}
+    pairs = {}
+    outer = len(store.VarData)
+    for key in keys:
+        profile = tuple(c.get(key, 0) for c in corrections)
+        if profile not in variations:
+            variations[profile] = len(variations)
+        value = ValueRecord()
+        value.XAdvance = 0
+        value.XAdvDevice = buildVarDevTable((outer << 16) + variations[profile])
+        pairs[key] = value, None
+    region_indices = list(range(first_region, first_region + len(weights)))
+    store.VarData.append(buildVarData(region_indices, list(variations), optimize=False))
+    store.VarDataCount = len(store.VarData)
+    append_pair_lookup(font, pairs)
 
 
 def set_names(font, italic):
@@ -267,12 +493,13 @@ def instance_name(weight, italic):
 
 def make_variable(source, italic):
     drawings = DrawnMasters()
-    base = make_master(italic, source, 474, drawings.capture)
+    base = make_master(italic, source, 474, drawings.capture, TRACKING[400])
     ds = DesignSpaceDocument()
     ds.addAxisDescriptor(name="Weight", tag="wght", minimum=300, default=400, maximum=900)
     adjustments = []
     for weight, (native, amount) in MASTERS.items():
-        master = base if weight == 400 else make_master(italic, source, native, drawings.at(amount))
+        master = base if weight == 400 else make_master(italic, source, native, drawings.at(amount),
+                                                        TRACKING[weight])
         set_names(master, italic)
         master["OS/2"].usWeightClass = weight
         adjustments.append(pair_clearances(master, italic))
@@ -298,8 +525,28 @@ def make_variable(source, italic):
     compiled.seek(0)
     varfont = TTFont(compiled, recalcTimestamp=False)
     apply_heavy_optics(varfont, italic)
+    add_black_weight(varfont, italic)
     apply_heavy_kerning(varfont)
+    add_black_clearances(varfont, italic)
+    if not italic:
+        tailed_l_default(varfont)
+    install_grotesk(varfont, italic)
+    set_win_metrics(varfont)
     return varfont
+
+
+def set_win_metrics(font):
+    """Cover the tallest and deepest outline at every weight, not just Regular."""
+    os2 = font["OS/2"]
+    top, bottom = os2.usWinAscent, os2.usWinDescent
+    for weight in (300, 400, 500, 600, 700, 800, 850, 900):
+        glyphs = instantiateVariableFont(font, {"wght": weight})["glyf"]
+        for name in font.getGlyphOrder():
+            glyph = glyphs[name]
+            if glyph.numberOfContours:
+                glyph.recalcBounds(glyphs)
+                top, bottom = max(top, glyph.yMax), max(bottom, -glyph.yMin)
+    os2.usWinAscent, os2.usWinDescent = top, bottom
 
 
 def package(directory):

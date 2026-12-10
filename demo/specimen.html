@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gatilab Sans Type Tester</title>
+  <link rel="stylesheet" href="../dist/web/fonts-full.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f1e8;
+      --surface: #fffdf7;
+      --ink: #24201b;
+      --muted: #5f5548;
+      --rule: #b6ac9b;
+      --accent: #8c3025;
+      font: 16px/1.5 "Gatilab Sans", system-ui, sans-serif;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    main { max-width: 92rem; margin-inline: auto; padding: 2rem clamp(1rem, 4vw, 4rem) 4rem; }
+    header { padding-block: .5rem 1.5rem; border-bottom: 1px solid var(--rule); }
+    h1 {
+      margin: 0;
+      font-size: clamp(3rem, 9vw, 8rem);
+      font-weight: 900;
+      line-height: .95;
+    }
+    header p { margin: .85rem 0 0; color: var(--muted); font-size: 1.125rem; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin-block: 1.25rem; }
+    .toolbar label { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+    .toolbar select { width: auto; }
+    .edit-toggle { min-height: 2.75rem; }
+    .edit-toggle input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+    .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    fieldset {
+      min-width: 0;
+      margin: 0;
+      padding: .6rem 1rem 1rem;
+      border: 1px solid var(--rule);
+      border-radius: .25rem;
+    }
+    legend { padding-inline: .35rem; font-weight: 650; }
+    .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem 1.2rem; }
+    .controls.wide { grid-template-columns: minmax(12rem, 2fr) repeat(3, minmax(6rem, 1fr)); }
+    .controls.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .control { display: grid; align-content: start; min-width: 0; gap: .35rem; }
+    .control label { font-weight: 600; }
+    .range label { display: flex; justify-content: space-between; gap: .35rem; }
+    output { font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    textarea, select, input[type="text"] {
+      width: 100%;
+      padding: .45rem .6rem;
+      border: 1px solid var(--rule);
+      border-radius: .25rem;
+      background: var(--surface);
+      color: inherit;
+      font: inherit;
+    }
+    textarea { min-height: 4.25rem; resize: vertical; }
+    input[type="range"] { width: 100%; margin: .65rem 0; accent-color: var(--accent); }
+    .checks { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; }
+    .checks label { display: flex; align-items: center; gap: .4rem; font-weight: 400; }
+    .checks input { width: 1rem; height: 1rem; accent-color: var(--accent); }
+    .checks code, .panel code, td code { color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    #font-status { color: var(--accent); }
+
+    .type-sample {
+      font-size: var(--type-size);
+      font-weight: var(--type-weight);
+      font-style: var(--type-style, normal);
+      font-feature-settings: var(--type-features, normal);
+      overflow-wrap: anywhere;
+    }
+    /* Each element resets the cut so a heading does not inherit the body's choice. */
+    [data-cut="default"] { --cut: normal; }
+    [data-cut="grotesk"] { --cut: "ss04" 1; }
+    [data-cut="square"] { --cut: "ss07" 1; }
+    [data-cut] { font-feature-settings: var(--cut); }
+
+    .article {
+      margin-block-start: 1.5rem;
+      padding: clamp(1.2rem, 5vw, 4rem);
+      border-block: 1px solid var(--rule);
+      background: var(--surface);
+    }
+    .article-copy { max-width: 42rem; margin-inline: auto; line-height: 1.55; }
+    .article h2 { margin: 0 0 .45em; line-height: 1.05; }
+    .article h3 { margin: 1.1em 0 .4em; font-size: calc(var(--type-size) * .56); line-height: 1.14; }
+    .article p { margin: 0 0 .85em; }
+    .article .deck { font-size: 1.1em; }
+    .article .caps { text-transform: uppercase; letter-spacing: .04em; font-size: .78em; font-weight: 700; }
+    .article blockquote {
+      margin: 1em 0;
+      padding-inline-start: .8em;
+      border-inline-start: 2px solid var(--accent);
+    }
+    .article [contenteditable] { outline: 1px dashed var(--rule); outline-offset: 3px; cursor: text; }
+    .article [contenteditable]:focus-visible { outline: 2px solid var(--accent); }
+
+    .comparison {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-block-start: 1.5rem;
+      border-block: 1px solid var(--rule);
+    }
+    .panel { min-width: 0; padding: 1rem clamp(1rem, 3vw, 2.5rem) 1.5rem; }
+    .panel + .panel { border-inline-start: 1px solid var(--rule); }
+    .panel h2 { margin: 0; font-size: 1rem; font-weight: 650; }
+    .sample { min-height: 2.1em; margin: .35em 0; line-height: 1.05; white-space: pre-wrap; }
+    .details { margin: 0; font-size: 1.125rem; }
+
+    .waterfall { margin-block-start: 1.5rem; border-top: 1px solid var(--rule); }
+    .waterfall .row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1rem; align-items: baseline;
+      padding-block: .6rem; border-bottom: 1px solid var(--rule); }
+    .waterfall .meta { color: var(--muted); font-size: 1rem; font-variant-numeric: tabular-nums; }
+    .waterfall .line { line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+
+    table { width: 100%; border-collapse: collapse; margin-block-start: 1.5rem; }
+    th, td { text-align: left; vertical-align: baseline; padding: .55rem .8rem; border-bottom: 1px solid var(--rule); }
+    th { font-weight: 650; }
+    td.feature { width: 15rem; }
+    td.feature small { display: block; color: var(--muted); font-size: 1rem; }
+    td.on { color: var(--ink); }
+    td.off { color: var(--muted); }
+
+    .charset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; margin-block-start: 1.5rem; }
+    .charset section { padding-block: .8rem 1.1rem; border-top: 1px solid var(--rule); min-width: 0; }
+    .charset h2 { margin: 0 0 .35rem; font-size: 1rem; font-weight: 650; }
+    .charset h2 small { color: var(--muted); font-weight: 400; }
+    .charset p { margin: 0; line-height: 1.35; letter-spacing: .02em; }
+    .charset .pair { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .5rem; align-items: baseline; }
+    .charset .pair span:first-child { color: var(--muted); font-size: 1rem; }
+
+    @media (max-width: 60rem) {
+      .comparison { grid-template-columns: minmax(0, 1fr); }
+      .panel + .panel { border-inline-start: 0; border-block-start: 1px solid var(--rule); }
+      .charset { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 46rem) {
+      .settings { grid-template-columns: minmax(0, 1fr); }
+      .controls.wide, .controls.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .controls.wide .copy { grid-column: 1 / -1; }
+      .waterfall .row { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+      td.feature { width: auto; }
+    }
+    @media (max-width: 22rem) {
+      .controls, .controls.wide, .controls.three { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Gatilab Sans</h1>
+      <p>Type tester · <span id="version">variable 300–900, upright and italic</span></p>
+    </header>
+    <div class="toolbar">
+      <label for="view">View
+        <select id="view">
+          <option value="article">Article</option>
+          <option value="compare">Compare cuts</option>
+          <option value="weights">Weights</option>
+          <option value="features">Features</option>
+          <option value="charset">Character set</option>
+        </select>
+      </label>
+      <label class="edit-toggle" id="edit-toggle" for="edit-copy">
+        <input id="edit-copy" type="checkbox"> Edit article text
+      </label>
+    </div>
+    <p id="font-status" role="status" hidden>Gatilab Sans could not load. Keep the demo and dist folders beside each other.</p>
+
+    <!-- Article -->
+    <section id="article-panel" data-view="article" aria-label="Article view">
+      <div class="settings">
+        <fieldset data-controls="heading">
+          <legend>Headings</legend>
+          <div class="controls">
+            <div class="control">
+              <label for="heading-cut">Cut</label>
+              <select id="heading-cut" data-setting="cut">
+                <option value="default">Default</option>
+                <option value="grotesk">Grotesk</option>
+                <option value="square">Square dots</option>
+              </select>
+            </div>
+            <div class="control">
+              <label for="heading-style">Style</label>
+              <select id="heading-style" data-setting="style">
+                <option value="normal">Upright</option>
+                <option value="italic">Italic</option>
+              </select>
+            </div>
+            <div class="control range">
+              <label for="heading-weight">Weight <output for="heading-weight">800</output></label>
+              <input id="heading-weight" data-setting="weight" type="range" min="300" max="900" value="800">
+            </div>
+            <div class="control range">
+              <label for="heading-size">Size <output for="heading-size">54 px</output></label>
+              <input id="heading-size" data-setting="size" type="range" min="18" max="120" value="54">
+            </div>
+          </div>
+        </fieldset>
+        <fieldset data-controls="body">
+          <legend>Body text</legend>
+          <div class="controls">
+            <div class="control">
+              <label for="body-cut">Cut</label>
+              <select id="body-cut" data-setting="cut">
+                <option value="default">Default</option>
+                <option value="grotesk">Grotesk</option>
+                <option value="square">Square dots</option>
+              </select>
+            </div>
+            <div class="control">
+              <label for="body-style">Style</label>
+              <select id="body-style" data-setting="style">
+                <option value="normal">Upright</option>
+                <option value="italic">Italic</option>
+              </select>
+            </div>
+            <div class="control range">
+              <label for="body-weight">Weight <output for="body-weight">400</output></label>
+              <input id="body-weight" data-setting="weight" type="range" min="300" max="900" value="400">
+            </div>
+            <div class="control range">
+              <label for="body-size">Size <output for="body-size">19 px</output></label>
+              <input id="body-size" data-setting="size" type="range" min="12" max="72" value="19">
+            </div>
+          </div>
+        </fieldset>
+      </div>
+      <article class="article">
+        <div class="article-copy type-sample" data-preview="body" style="--type-weight: 400; --type-size: 19px">
+          <h2 class="type-sample" data-preview="heading" style="--type-weight: 800; --type-size: 54px">Afternoon at the print shop</h2>
+          <p class="deck">Old labels, new lettering, and a table covered in proofs.</p>
+          <p>Two windows face the lane. Light falls across a stack of cream paper and a drawer full of metal type. The apprentice holds a fresh proof at arm’s length, then sets it beside yesterday’s copy. <em>Illegible</em> is the one word nobody wants to hear.</p>
+          <h3 class="type-sample" data-preview="heading" style="--type-weight: 800; --type-size: 54px">A closer look</h3>
+          <p>The first line reads “Paper &amp; Ink”. Below it sit the opening hours (9:30–18:00), a street address and a price of ₹250. The small print needs to read clearly from the counter: 1 litre, 11 sheets, ½ ream.</p>
+          <p class="caps">Open daily · Est. 1984 · (Closed on holidays)</p>
+          <blockquote>Leave enough room for the letters to breathe.</blockquote>
+          <p>By four o’clock, there are three proofs on the table. The owner adds a café menu to the pile and asks for the same type at a smaller size.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Compare cuts -->
+    <section id="compare-panel" data-view="compare" aria-label="Compare cuts" hidden>
+      <fieldset data-controls="compare">
+        <legend>Comparison settings</legend>
+        <div class="controls wide">
+          <div class="control copy">
+            <label for="copy">Sample text</label>
+            <textarea id="copy" rows="2" spellcheck="false" data-copy=".sample">An afternoon at the print shop.
+Digital type at every weight.</textarea>
+          </div>
+          <div class="control">
+            <label for="compare-style">Style</label>
+            <select id="compare-style" data-setting="style">
+              <option value="normal">Upright</option>
+              <option value="italic">Italic</option>
+            </select>
+          </div>
+          <div class="control range">
+            <label for="compare-weight">Weight <output for="compare-weight">800</output></label>
+            <input id="compare-weight" data-setting="weight" type="range" min="300" max="900" value="800">
+          </div>
+          <div class="control range">
+            <label for="compare-size">Size <output for="compare-size">48 px</output></label>
+            <input id="compare-size" data-setting="size" type="range" min="12" max="144" value="48">
+          </div>
+        </div>
+      </fieldset>
+      <div class="comparison">
+        <section class="panel">
+          <h2>Default</h2>
+          <p class="sample type-sample" data-preview="compare"></p>
+          <p class="details type-sample" data-preview="compare">Aa Il1 Gg ij Tt ft · ₹250 · !? …</p>
+        </section>
+        <section class="panel">
+          <h2>Grotesk <code>ss04</code></h2>
+          <p class="sample type-sample" data-preview="compare" data-cut="grotesk"></p>
+          <p class="details type-sample" data-preview="compare" data-cut="grotesk">Aa Il1 Gg ij Tt ft · ₹250 · !? …</p>
+        </section>
+        <section class="panel">
+          <h2>Square dots <code>ss07</code></h2>
+          <p class="sample type-sample" data-preview="compare" data-cut="square"></p>
+          <p class="details type-sample" data-preview="compare" data-cut="square">Aa Il1 Gg ij Tt ft · ₹250 · !? …</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- Weights -->
+    <section id="weights-panel" data-view="weights" aria-label="Weights" hidden>
+      <fieldset data-controls="weights">
+        <legend>Waterfall settings</legend>
+        <div class="controls three">
+          <div class="control">
+            <label for="weights-text">Sample text</label>
+            <input id="weights-text" type="text" spellcheck="false" data-copy=".line" value="Hamburgefonstiv 0123 &amp; Rqgy">
+          </div>
+          <div class="control">
+            <label for="weights-style">Style</label>
+            <select id="weights-style" data-setting="style">
+              <option value="normal">Upright</option>
+              <option value="italic">Italic</option>
+            </select>
+          </div>
+          <div class="control range">
+            <label for="weights-size">Size <output for="weights-size">56 px</output></label>
+            <input id="weights-size" data-setting="size" type="range" min="12" max="144" value="56">
+          </div>
+        </div>
+      </fieldset>
+      <div class="waterfall" id="waterfall"></div>
+    </section>
+
+    <!-- Features -->
+    <section id="features-panel" data-view="features" aria-label="OpenType features" hidden>
+      <fieldset data-controls="features">
+        <legend>Feature settings</legend>
+        <div class="controls three">
+          <div class="control">
+            <label for="features-style">Style</label>
+            <select id="features-style" data-setting="style">
+              <option value="normal">Upright</option>
+              <option value="italic">Italic</option>
+            </select>
+          </div>
+          <div class="control range">
+            <label for="features-weight">Weight <output for="features-weight">500</output></label>
+            <input id="features-weight" data-setting="weight" type="range" min="300" max="900" value="500">
+          </div>
+          <div class="control range">
+            <label for="features-size">Size <output for="features-size">40 px</output></label>
+            <input id="features-size" data-setting="size" type="range" min="12" max="96" value="40">
+          </div>
+        </div>
+      </fieldset>
+      <table>
+        <thead><tr><th scope="col">Feature</th><th scope="col">Off</th><th scope="col">On</th></tr></thead>
+        <tbody id="feature-rows"></tbody>
+      </table>
+    </section>
+
+    <!-- Character set -->
+    <section id="charset-panel" data-view="charset" aria-label="Character set" hidden>
+      <fieldset data-controls="charset">
+        <legend>Character set settings</legend>
+        <div class="controls three">
+          <div class="control">
+            <label for="charset-style">Style</label>
+            <select id="charset-style" data-setting="style">
+              <option value="normal">Upright</option>
+              <option value="italic">Italic</option>
+            </select>
+          </div>
+          <div class="control range">
+            <label for="charset-weight">Weight <output for="charset-weight">400</output></label>
+            <input id="charset-weight" data-setting="weight" type="range" min="300" max="900" value="400">
+          </div>
+          <div class="control range">
+            <label for="charset-size">Size <output for="charset-size">28 px</output></label>
+            <input id="charset-size" data-setting="size" type="range" min="12" max="72" value="28">
+          </div>
+        </div>
+      </fieldset>
+      <div class="charset">
+        <section>
+          <h2>Basic Latin</h2>
+          <p class="type-sample" data-preview="charset">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz</p>
+        </section>
+        <section>
+          <h2>Figures <small>default · tnum · zero</small></h2>
+          <p class="type-sample" data-preview="charset">0123456789 1,111.10<br><span style="font-variant-numeric: tabular-nums">0123456789 1,111.10</span><br><span style="font-feature-settings: 'zero' 1">0123456789 1,111.10</span></p>
+        </section>
+        <section>
+          <h2>Accented Latin</h2>
+          <p class="type-sample" data-preview="charset">ÀÁÂÃÄÅĀĂĄÇĆČĎĐÈÉÊËĚĘĞĢĪĮİĶĹĽŁŃŇÑÓÔÕÖŐØŔŘŚŠŞŤŢÚÛÜŮŰŲÝŸŹŻŽÞßẞ<br>àáâãäåāăąçćčďđèéêëěęğģīįıķĺľłńňñóôõöőøŕřśšşťţúûüůűųýÿźżžþ</p>
+        </section>
+        <section>
+          <h2>Vietnamese and Romanian</h2>
+          <p class="type-sample" data-preview="charset">Ơ ơ Ư ư Ớ ớ Ừ ừ Ợ ợ Ữ ữ Đ đ Ặ ặ Ễ ễ Ỗ ỗ<br>Tiếng Việt · Ș ș Ț ț · Știință și țară</p>
+        </section>
+        <section>
+          <h2>Caps punctuation <small>off · case</small></h2>
+          <p class="type-sample" data-preview="charset">(HELLO) [A-Z] {X} @TEAM «OK» 12:30<br><span style="font-feature-settings: 'case' 1">(HELLO) [A-Z] {X} @TEAM «OK» 12:30</span></p>
+        </section>
+        <section>
+          <h2>Fractions, superscripts, subscripts</h2>
+          <p class="type-sample" data-preview="charset">½ ¼ ¾ ⅓ ⅔ ⅛ · <span style="font-feature-settings: 'frac' 1">1/3 7/16</span><br>x<span style="font-feature-settings: 'sups' 1">2</span> E = mc² · H<span style="font-feature-settings: 'subs' 1">2</span>O · CO₂ · 10⁻⁴</p>
+        </section>
+        <section>
+          <h2>Maths and arrows</h2>
+          <p class="type-sample" data-preview="charset">+ − × ÷ = ≠ ≈ ± ≤ ≥ √ ∞ ∑ ∏ ∫ ∂ ∆ π Ω µ %‰<br>← → ↑ ↓ ↔ ↕ ⇐ ⇒ ⇔ ✓ ✗ № ™ ©®</p>
+        </section>
+        <section>
+          <h2>Punctuation and currency</h2>
+          <p class="type-sample" data-preview="charset">‘ ’ “ ” ‚ „ ‹ › « » – — … • · ¡ ¿ § ¶ † ‡ / \ |<br>$ € £ ¥ ₹ ¢ ₩ ₺ ₽ ₿ # &amp; * @</p>
+        </section>
+      </div>
+    </section>
+  </main>
+  <script>
+    const view = document.getElementById('view');
+    const editToggle = document.getElementById('edit-toggle');
+    const editCopy = document.getElementById('edit-copy');
+    const articleBlocks = document.querySelectorAll('.article-copy > *');
+
+    // Weights waterfall
+    const weights = [[300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'SemiBold'],
+                     [700, 'Bold'], [800, 'ExtraBold'], [850, ''], [900, 'Black']];
+    const waterfall = document.getElementById('waterfall');
+    for (const [weight, name] of weights) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `<span class="meta">${weight}${name ? ' ' + name : ''}</span>` +
+        `<span class="line type-sample" data-preview="weights" style="--type-weight: ${weight}"></span>`;
+      waterfall.append(row);
+    }
+
+    // Feature table: tag, label, sample, upright/italic notes
+    const features = [
+      ['cv05', 'Plain l', 'Illinois hall', 'default l has a tail'],
+      ['cv11', 'Single-storey a', 'banana cafe', 'upright only'],
+      ['ss05', 'Double-storey a', 'banana cafe', 'italic only'],
+      ['ss03', 'Double-storey g', 'giggling egg', ''],
+      ['cv13', 'Compact t', 'little tent', ''],
+      ['cv08', 'Serifed capital I', 'Illinois III', ''],
+      ['ss07', 'Square dots', 'i j ! ? . : ; …', ''],
+      ['ss04', 'Grotesk', 'a little gift!', 'plain l, compact t, square dots'],
+      ['zero', 'Slashed zero', '1,000,080', ''],
+      ['tnum', 'Tabular figures', '111.11 / 888.88', ''],
+      ['case', 'Caps punctuation', '(HEAD-TO-HEAD) @ 12:30', ''],
+      ['frac', 'Fractions', '1/2 3/4 15/16', ''],
+      ['sups', 'Superscripts', '0123456789', ''],
+      ['subs', 'Subscripts', '0123456789', ''],
+    ];
+    const rows = document.getElementById('feature-rows');
+    for (const [tag, label, sample, note] of features) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="feature"><code>${tag}</code> ${label}${note ? `<small>${note}</small>` : ''}</td>` +
+        `<td class="off type-sample" data-preview="features"></td>` +
+        `<td class="on type-sample" data-preview="features" style="--type-features: '${tag}' 1"></td>`;
+      tr.querySelector('.off').textContent = sample;
+      tr.querySelector('.on').textContent = sample;
+      rows.append(tr);
+    }
+
+    function updateView() {
+      for (const panel of document.querySelectorAll('[data-view]')) {
+        panel.hidden = panel.dataset.view !== view.value;
+      }
+      editToggle.hidden = view.value !== 'article';
+    }
+
+    view.addEventListener('change', updateView);
+    editCopy.addEventListener('change', () => {
+      for (const block of articleBlocks) {
+        if (editCopy.checked) block.contentEditable = 'plaintext-only';
+        else block.removeAttribute('contenteditable');
+      }
+    });
+
+    // Editable sample text feeds the previews inside its own panel.
+    for (const input of document.querySelectorAll('[data-copy]')) {
+      const panel = input.closest('[data-view]');
+      const update = () => {
+        for (const target of panel.querySelectorAll(input.dataset.copy)) target.textContent = input.value;
+      };
+      input.addEventListener('input', update);
+      update();
+    }
+
+    for (const controls of document.querySelectorAll('[data-controls]')) {
+      const previews = document.querySelectorAll(`[data-preview="${controls.dataset.controls}"]`);
+      const settings = controls.querySelectorAll('[data-setting]');
+      function apply(setting) {
+        const key = setting.dataset.setting;
+        const value = key === 'size' ? setting.value + 'px' : setting.value;
+        const output = controls.querySelector(`output[for="${setting.id}"]`);
+        if (output) output.value = key === 'size' ? setting.value + ' px' : setting.value;
+        for (const preview of previews) {
+          if (key === 'cut') preview.dataset.cut = value;
+          // The waterfall keeps one weight per row.
+          else if (!(key === 'weight' && controls.dataset.controls === 'weights')) {
+            preview.style.setProperty('--type-' + key, value);
+          }
+        }
+      }
+      for (const setting of settings) {
+        setting.addEventListener('input', () => apply(setting));
+        apply(setting);
+      }
+    }
+
+    updateView();
+    Promise.all([
+      document.fonts.load('400 16px "Gatilab Sans"'),
+      document.fonts.load('italic 400 16px "Gatilab Sans"'),
+    ]).then(faces => {
+      if (faces.some(result => !result.length)) throw new Error('Missing font face');
+    }).catch(() => {
+      document.getElementById('font-status').hidden = false;
+    });
+  </script>
+</body>
+</html>

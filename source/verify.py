@@ -40,7 +40,7 @@ def verify_kerning(font):
         hb.shape(shaper, buffer, features)
         return sum(p.x_advance for p in buffer.glyph_positions)
 
-    for weight, reduction in ((799, 0), (800, 12), (850, 18), (900, 20)):
+    for weight, reduction in ((799, 0), (800, 12), (850, 23), (900, 31)):
         assert advance("nn", weight) == 2 * advance("n", weight) - reduction
         assert advance("nn", weight, kern=False) == 2 * advance("n", weight)
         assert advance("n n", weight) == 2 * advance("n", weight) + advance(" ", weight)

@@ -1,8 +1,8 @@
 # Gatilab Sans
 
-Gatilab Sans is a variable sans-serif family with separate upright and italic faces. The weight axis runs continuously from 300 (Light) to 900 (Black), with Regular at 400. Both faces cover 843 Unicode characters, including Vietnamese, Romanian comma-below letters, arrows, check marks and common math symbols. Version 0.312 opens the letter spacing at text weights (Light to Medium) for easier reading at body sizes, while Bold to Black keep a tight headline fit. From Bold to Black the letters widen steadily as they thicken, joins keep pace with the stems, the a and e stay open at ExtraBold, and narrow letters such as i, l and f keep the same color as the rest of the text. The tailed lowercase l is the default in both styles.
+Gatilab Sans is a variable sans-serif family with separate upright and italic faces. The weight axis runs continuously from 300 (Light) to 900 (Black), with Regular at 400. Both faces cover 843 Unicode characters, including Vietnamese, Romanian comma-below letters, arrows, check marks and common math symbols. Version 0.314 sets the letter spacing halfway between 0.304 and 0.313: text weights (Light to Medium) get a little extra room for body sizes, and Bold to Black keep a tight headline fit. From Bold to Black the letters widen steadily as they thicken, joins keep pace with the stems, the a and e stay open at ExtraBold, and narrow letters such as i, l and f keep the same color as the rest of the text. The tailed lowercase l is the default in both styles.
 
-[Download the desktop fonts and webfonts](dist/Gatilab-Sans-0.313.zip) · [Open the type tester](demo/specimen.html)
+[Download the desktop fonts and webfonts](dist/Gatilab-Sans-0.314.zip) · [Open the type tester](demo/specimen.html)
 
 ## Use the fonts
 

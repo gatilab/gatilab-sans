@@ -16,7 +16,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 # The first small adjustment at ExtraBold keeps the spacing transition gentle.
 # The existing font's pair kerning stays active beneath this additional lookup.
 FIGURE_FORMS = {"sups", "subs", "sinf", "numr", "dnom", "ordn", "case", "frac"}
-TIGHTENING = {800: .006, 850: .009, 900: .010}
+TIGHTENING = {800: .006, 850: .011, 900: .015}
 LEVELS = 4
 
 

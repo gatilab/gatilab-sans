@@ -45,8 +45,8 @@ STYLES = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold",
 # stroke expansion for Galley's original drawings (in a 1000-unit em).
 MASTERS = {300: (345, -14), 400: (474, 0), 700: (733, 26), 900: (900, 47)}
 # Extra sidebearing per side (1000-em) so text weights read open and headings stay tight.
-TRACKING = {300: 6, 400: 6, 700: 3, 900: 0}
-VERSION = "0.313"
+TRACKING = {300: 3, 400: 3, 700: 1.5, 900: 0}
+VERSION = "0.314"
 RELEASE_EPOCH = 1796866498
 
 
@@ -146,7 +146,7 @@ def grade_outline(glyph, amount, slant, scale, target_edges, name, *, optical_ed
 # side, in 1000-em units.
 BLACK_STROKE = 6    # added to each stroke edge
 BLACK_SPREAD = 10   # extra outward width so counters keep their ExtraBold size
-BLACK_FIT = 1       # sidebearing tightening
+BLACK_FIT = .5      # sidebearing tightening
 WIDEN_FROM = 700
 # Horizontal strokes (arches, bars, bowl tops) grow this much relative to stems,
 # so joins keep pace with the widened stems instead of thinning.
